@@ -472,6 +472,15 @@ async function reply(env, q, cand, g) {
   });
 }
 
+// 安全响应头：页面统一（2026-11-21 全站保护审计补强）
+const SEC_HEADERS = {
+  'X-Frame-Options': 'DENY',
+  'X-Content-Type-Options': 'nosniff',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  'Content-Security-Policy': "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+};
+
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj, null, 2), {
     status,
@@ -487,24 +496,67 @@ const PAGE = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>业务 DataAgent Demo</title>
 <style>
-*{box-sizing:border-box}body{margin:0;padding:24px;max-width:820px;margin:auto;
-font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1a1a1a;line-height:1.6}
-h1{font-size:20px;margin:0 0 4px}.sub{color:#777;font-size:13px;margin-bottom:20px}
-.row{display:flex;gap:8px}input{flex:1;padding:10px 12px;border:1px solid #ccc;border-radius:4px;font-size:14px}
-button{padding:10px 18px;border:0;background:#222;color:#fff;border-radius:4px;cursor:pointer;font-size:14px}
-.chips{margin:12px 0;display:flex;flex-wrap:wrap;gap:6px}
-.chip{border:1px solid #ddd;border-radius:14px;padding:3px 10px;font-size:12px;cursor:pointer;color:#555}
-pre{background:#f6f6f6;padding:12px;border-radius:4px;overflow-x:auto;font-size:12px;white-space:pre-wrap}
-.sec{margin-top:16px;border-top:1px solid #eee;padding-top:12px}
-.tag{display:inline-block;padding:1px 8px;border-radius:3px;font-size:12px;background:#eee}
-.ok{background:#e8f5e9}.no{background:#ffebee}
-.conc{font-size:15px;background:#fafafa;border-left:3px solid #222;padding:10px 14px;margin-top:8px}
-</style></head><body>
+:root{--ink:#0f172a;--muted:#64748b;--faint:#94a3b8;--line:#e2e8f0;--bg:#f8fafc;--card:#ffffff;
+--accent:#4f46e5;--accent-soft:#eef2ff;--ok:#059669;--ok-soft:#ecfdf5;--no:#dc2626;--no-soft:#fef2f2}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);line-height:1.65;font-size:14px;
+font-family:-apple-system,"PingFang SC","Microsoft YaHei","Helvetica Neue",sans-serif}
+.wrap{max-width:860px;margin:0 auto;padding:36px 20px 56px}
+.badge{display:inline-block;font-size:12px;font-weight:600;color:var(--accent);background:var(--accent-soft);
+border:1px solid #dfe3ff;border-radius:999px;padding:2px 12px;letter-spacing:.02em}
+h1{font-size:24px;margin:10px 0 6px;font-weight:700;letter-spacing:-.01em}
+.sub{color:var(--muted);font-size:13px;margin-bottom:24px}
+.sub b{color:var(--ink);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px;
+box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.row{display:flex;gap:10px}
+input{flex:1;padding:12px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;color:var(--ink);
+background:#fff;outline:none;transition:border-color .15s,box-shadow .15s;min-width:0}
+input:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+button{padding:12px 26px;border:0;background:var(--accent);color:#fff;border-radius:8px;cursor:pointer;
+font-size:14px;font-weight:600;transition:background .15s,opacity .15s;white-space:nowrap}
+button:hover{background:#4338ca}
+button:disabled{opacity:.55;cursor:not-allowed}
+.spin{display:inline-block;width:13px;height:13px;border:2px solid rgba(255,255,255,.4);border-top-color:#fff;
+border-radius:50%;vertical-align:-2px;margin-right:7px;animation:sp .7s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.chips{margin:12px 0 4px;display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:#fff;border-radius:999px;padding:5px 14px;font-size:12.5px;
+cursor:pointer;color:var(--muted);transition:all .15s}
+.chip:hover{border-color:var(--accent);color:var(--accent);background:var(--accent-soft)}
+.stagelabel{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--faint);text-transform:uppercase;margin-bottom:8px}
+.tag{display:inline-flex;align-items:center;gap:6px;padding:3px 12px;border-radius:6px;font-size:13px;font-weight:700}
+.ok{color:var(--ok);background:var(--ok-soft)}
+.no{color:var(--no);background:var(--no-soft)}
+.meta{color:var(--muted);font-size:12.5px;margin-top:8px}
+.meta i{font-style:normal;color:#cbd5e1;margin:0 6px}
+pre{background:#0f172a;color:#e2e8f0;padding:14px 16px;border-radius:8px;overflow-x:auto;font-size:12.5px;
+white-space:pre-wrap;word-break:break-word;line-height:1.55;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.judges{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:10px}
+.judge{border:1px solid var(--line);border-radius:8px;padding:10px 14px;background:#fafbfc}
+.judge b{display:block;font-size:12.5px;color:var(--muted);font-weight:600;margin-bottom:3px}
+.judge span{font-size:13.5px;font-weight:600}
+.judge.pass span{color:var(--ok)}.judge.fail span{color:var(--no)}
+.conc{font-size:16px;font-weight:600;background:var(--accent-soft);border-left:3px solid var(--accent);
+border-radius:0 8px 8px 0;padding:14px 18px;margin-top:8px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}
+th{background:#f1f5f9;text-align:left;font-weight:600;color:var(--muted)}
+th,td{border:1px solid var(--line);padding:7px 12px}
+tbody tr:nth-child(even){background:#fafbfc}
+.grid2{display:grid;grid-template-columns:1fr;gap:16px}
+@media(min-width:700px){.grid2{grid-template-columns:1fr 1fr}}
+footer{margin-top:28px;color:var(--faint);font-size:12px;text-align:center}
+footer a{color:var(--muted);text-decoration:none;border-bottom:1px dotted var(--faint)}
+footer a:hover{color:var(--accent)}
+</style></head><body><div class="wrap">
+<span class="badge">NL → SQL · 幻觉治理</span>
 <h1>业务 DataAgent Demo</h1>
-<div class="sub">自然语言 → 指标口径 → SQL → 四道闸 → 三裁判(fail-closed) → 结论 · D1 + Workers AI</div>
-<div class="row"><input id="q" value="上周华东新客 7 日留存是多少？"><button onclick="ask()">查询</button></div>
-<div class="chips" id="chips"></div>
+<div class="sub">自然语言 → 指标口径 → SQL → <b>四道闸</b> → <b>三裁判</b>（fail-closed）→ 结论 · D1 + Workers AI</div>
+<div class="card"><div class="row"><input id="q" value="上周华东新客 7 日留存是多少？"><button id="btn" onclick="ask()">查询</button></div>
+<div class="chips" id="chips"></div></div>
 <div id="out"></div>
+<footer>Dusk · 数据 FDE 作品 · <a href="https://github.com/duskly-jpg/data-agent" target="_blank" rel="noopener">github.com/duskly-jpg/data-agent</a></footer>
+</div>
 <script>
 const samples=['上周华东新客 7 日留存是多少？','上周华东的 GMV 是多少？','近 7 天华北的日活怎么样？','上周华南的支付转化率是多少？','全区域的复购率是多少？'];
 document.getElementById('chips').innerHTML=samples.map((s,i)=>'<span class="chip" data-i="'+i+'">'+s+'</span>').join('');
@@ -512,21 +564,43 @@ document.getElementById('chips').addEventListener('click',function(e){
   if(!e.target.classList.contains('chip'))return;
   document.getElementById('q').value=samples[Number(e.target.dataset.i)];ask();
 });
-async function ask(){
-  const q=document.getElementById('q').value;const out=document.getElementById('out');
-  out.innerHTML='<div class="sec">查询中…</div>';
-  try{
-    const r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})}).then(x=>x.json());
-    let h='<div class="sec"><span class="tag '+(r.ok?'ok':'no')+'">'+(r.ok?'✓ 放行':'✗ 拦截')+'</span> '+
-      r.stage+' · '+r.reason+'<div class="sub">'+r.source+' | '+r.metric_name+' | 累计拦截 '+r.blocked_total+' 条</div></div>';
-    h+='<div class="sec"><b>候选 SQL</b><pre>'+esc(r.sql)+'</pre><div class="sub">参数 '+esc(JSON.stringify(r.params))+'</div></div>';
-    h+='<div class="sec"><b>三裁判</b><pre>'+esc(Object.entries(r.judges||{}).map(([k,v])=>k+': '+v).join('\\n')||'（未进入该闸门）')+'</pre></div>';
-    if(r.conclusion)h+='<div class="sec"><b>结论</b><div class="conc">'+esc(r.conclusion)+'</div></div>';
-    if(r.rows&&r.rows.length)h+='<div class="sec"><b>结果样本</b><pre>'+esc(JSON.stringify(r.rows.slice(0,3),null,2))+'</pre></div>';
-    out.innerHTML=h;
-  }catch(e){out.innerHTML='<div class="sec">请求失败：'+e+'</div>'}
+function setBusy(b){
+  var btn=document.getElementById('btn');
+  btn.disabled=b;
+  btn.innerHTML=b?'<span class="spin"></span>查询中':'查询';
 }
-function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
+async function ask(){
+  var q=document.getElementById('q').value,out=document.getElementById('out');
+  setBusy(true);out.innerHTML='';
+  try{
+    var r=await fetch('/api/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})}).then(function(x){return x.json()});
+    var h='<div class="card"><span class="tag '+(r.ok?'ok':'no')+'">'+(r.ok?'✓ 放行':'✗ 拦截')+'</span>'+
+      '<div class="meta">'+r.stage+' · '+r.reason+'</div>'+
+      '<div class="meta">'+r.source+'<i>|</i>'+r.metric_name+'<i>|</i>累计拦截 '+r.blocked_total+' 条</div></div>';
+    if(r.sql)h+='<div class="card"><div class="stagelabel">候选 SQL（参数化）</div><pre>'+esc(r.sql)+'</pre>'+
+      (r.params?'<div class="meta">参数 '+esc(JSON.stringify(r.params))+'</div>':'')+'</div>';
+    var js=Object.entries(r.judges||{});
+    if(js.length){
+      h+='<div class="card"><div class="stagelabel">三裁判 · Fail-closed</div><div class="judges">'+
+        js.map(function(p){
+          var v=String(p[1]);var cls=/pass|ok|true/i.test(v)&&!/fail|reject|false/i.test(v)?'pass':'fail';
+          return '<div class="judge '+cls+'"><b>'+esc(p[0])+'</b><span>'+esc(v)+'</span></div>';
+        }).join('')+'</div></div>';
+    }
+    if(r.conclusion)h+='<div class="card"><div class="stagelabel">结论</div><div class="conc">'+esc(r.conclusion)+'</div></div>';
+    if(r.rows&&r.rows.length){
+      var keys=Object.keys(r.rows[0]);
+      h+='<div class="card"><div class="stagelabel">结果样本</div><table><thead><tr>'+
+        keys.map(function(k){return '<th>'+esc(k)+'</th>'}).join('')+
+        '</tr></thead><tbody>'+
+        r.rows.slice(0,5).map(function(row){return '<tr>'+keys.map(function(k){return '<td>'+esc(row[k])+'</td>'}).join('')+'</tr>'}).join('')+
+        '</tbody></table></div>';
+    }
+    out.innerHTML=h;
+  }catch(e){out.innerHTML='<div class="card no">请求失败：'+esc(e)+'</div>'}
+  setBusy(false);
+}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]})}
 </script></body></html>`;
 
 // ---------- ADS/DWS 物化层 ----------
@@ -561,7 +635,7 @@ export default {
   async fetch(request, env) {
     const u = new URL(request.url);
     if (request.method === 'OPTIONS') return json({}, 204);
-    if (u.pathname === '/') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
+    if (u.pathname === '/') return new Response(PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', ...SEC_HEADERS } });
     if (u.pathname === '/api/health') {
       try {
         const r = await env.DB.prepare('SELECT COUNT(*) AS n FROM ads_daily_region').all();
